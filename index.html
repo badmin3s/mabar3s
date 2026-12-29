@@ -120,12 +120,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
           <input type="hidden" id="editMemberId" />
           <input type="text" id="mNama" placeholder="Nama Anggota" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-          <select id="mKategori" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
-            <option value="Inti">Inti</option>
-            <option value="Reguler">Reguler</option>
-            <option value="Member">Member</option>
-            <option value="Tamu">Tamu</option>
-          </select>
+          <select id="mKategori" class="border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
           <select id="mLevel" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
             <option value="Beginner">Beginner</option>
             <option value="Beginner+">Beginner+</option>
@@ -156,14 +151,7 @@
           <h2 class="text-sm font-bold text-[#1b2a4a]">Peringkat Kehadiran Anggota</h2>
           <p class="text-xs text-slate-500">Default menampilkan anggota di luar kategori Inti</p>
         </div>
-        <select id="filterKehadiran" onchange="renderKehadiran()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold">
-          <option value="non-inti">Di Luar Orang Inti (Non-Inti)</option>
-          <option value="all">Semua Anggota</option>
-          <option value="Inti">Hanya Inti</option>
-          <option value="Reguler">Reguler</option>
-          <option value="Member">Member</option>
-          <option value="Tamu">Tamu</option>
-        </select>
+        <select id="filterKehadiran" onchange="renderKehadiran()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold"></select>
       </div>
       <div id="topMemberCard" class="bg-gradient-to-r from-[#1b2a4a] to-[#2c4270] text-white rounded-xl p-4 shadow-sm"></div>
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -213,14 +201,28 @@
 
     <!-- TAB 5: MASTER DATA -->
     <section id="tab-master" class="hidden space-y-4">
-      <!-- KONFIGURASI GOOGLE SHEETS & ADMIN -->
+      <!-- KONFIGURASI GOOGLE SHEETS -->
       <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm readonly-block space-y-3">
         <h2 class="text-sm font-bold text-[#1b2a4a]">Sinkronisasi Google Sheets (Cloud)</h2>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <input type="url" id="cloudUrlInput" placeholder="Tempel URL Web App Apps Script (.../exec)" class="sm:col-span-2 border border-slate-300 rounded-lg px-3 py-2 text-xs" />
           <button onclick="saveCloudUrl()" class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-3 py-2 text-xs font-semibold">Simpan URL &amp; Sync</button>
         </div>
-        <p class="text-[11px] text-slate-500">Setelah URL disimpan, setiap kali Admin klik ikon Simpan (disket) di header, semua orang inti otomatis melihat data terbaru.</p>
+      </div>
+
+      <!-- MASTER KATEGORI & BIAYA -->
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h2 class="text-sm font-bold text-[#1b2a4a]">Master Kategori Anggota &amp; Iuran</h2>
+        <div class="readonly-block grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input type="hidden" id="editCatId" />
+          <input type="text" id="catNama" placeholder="Nama Kategori (mis. Reguler)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <input type="number" id="catBiaya" placeholder="Biaya Iuran (Rp)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <div class="flex gap-2">
+            <button onclick="saveCategory()" title="Simpan" class="p-2 bg-[#1b2a4a] text-white rounded-lg"><i data-lucide="save" class="w-4 h-4"></i></button>
+            <button onclick="resetCatForm()" title="Batal" class="p-2 bg-slate-200 text-slate-700 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+        <div id="masterCatList" class="divide-y divide-slate-100"></div>
       </div>
 
       <!-- MASTER LOKASI -->
@@ -280,10 +282,6 @@
         <label class="block text-xs font-semibold text-slate-600 mb-1">Lokasi</label>
         <select id="nsLoc" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
       </div>
-      <div>
-        <label class="block text-xs font-semibold text-slate-600 mb-1">Iuran per Orang (Rp)</label>
-        <input type="number" id="nsFee" value="35000" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-      </div>
       <div class="flex gap-2 pt-1">
         <button onclick="createSession()" class="flex-1 bg-orange-500 text-white rounded-lg py-2 text-xs font-semibold">Buat</button>
         <button onclick="document.getElementById('newSessionModal').classList.add('hidden')" class="flex-1 bg-slate-200 text-slate-700 rounded-lg py-2 text-xs font-semibold">Batal</button>
@@ -293,12 +291,17 @@
 
   <script>
     const DEFAULT_PIN = '3s2026';
-    // TEMPEL URL GOOGLE APPS SCRIPT DI SINI JIKA INGIN HARDCODE UNTUK SEMUA PENGUNJUNG:
     const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbwgKINwjsoaIotnY1JqWyjRojk5xeL7ljXVqJIs8FU-nj8DJdoTqAqoHactm4LO3_SZ/exec';
 
     let isAdmin = false;
     let state = {
       cloudUrl: DEFAULT_CLOUD_URL,
+      categories: [
+        { id: 'cat1', nama: 'Reguler', biaya: 40000 },
+        { id: 'cat2', nama: 'Inti', biaya: 25000 },
+        { id: 'cat3', nama: 'Anak Sekolah', biaya: 25000 },
+        { id: 'cat4', nama: 'Free', biaya: 0 }
+      ],
       locations: [
         { id: 'loc1', nama: 'GOR Smash Cikunir (Jumat)', tarif: 120000 },
         { id: 'loc2', nama: 'GOR J&S Kotwis (Minggu)', tarif: 100000 }
@@ -322,7 +325,6 @@
           id: 's1',
           tanggal: '2026-12-25',
           lokasi: 'GOR Smash Cikunir (Jumat)',
-          fee: 35000,
           records: {},
           expenses: []
         }
@@ -334,6 +336,11 @@
       return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
     }
 
+    function getCategoryFee(catName) {
+      const cat = state.categories.find(c => c.nama === catName);
+      return cat ? Number(cat.biaya) || 0 : 0;
+    }
+
     function showBanner(msg) {
       const el = document.getElementById('syncBanner');
       el.textContent = msg;
@@ -342,16 +349,24 @@
     }
 
     function saveLocal() {
-      localStorage.setItem('mabar3s_db_v2', JSON.stringify(state));
+      localStorage.setItem('mabar3s_db_v3', JSON.stringify(state));
     }
 
     function loadLocal() {
-      const raw = localStorage.getItem('mabar3s_db_v2');
+      const raw = localStorage.getItem('mabar3s_db_v3');
       if (raw) {
         try {
           const parsed = JSON.parse(raw);
           state = { ...state, ...parsed };
         } catch (e) {}
+      }
+      if (!state.categories || state.categories.length === 0) {
+        state.categories = [
+          { id: 'cat1', nama: 'Reguler', biaya: 40000 },
+          { id: 'cat2', nama: 'Inti', biaya: 25000 },
+          { id: 'cat3', nama: 'Anak Sekolah', biaya: 25000 },
+          { id: 'cat4', nama: 'Free', biaya: 0 }
+        ];
       }
       if (!state.cloudUrl && DEFAULT_CLOUD_URL) state.cloudUrl = DEFAULT_CLOUD_URL;
       const urlInput = document.getElementById('cloudUrlInput');
@@ -385,7 +400,7 @@
       saveLocal();
       const url = state.cloudUrl || DEFAULT_CLOUD_URL;
       if (!url) {
-        showBanner('Tersimpan lokal. Isi URL Google Sheets di Master Data untuk sinkron ke orang inti.');
+        showBanner('Tersimpan lokal. Isi URL Google Sheets di Master Data untuk sinkron.');
         return;
       }
       showBanner('Menyimpan ke Google Sheets...');
@@ -403,13 +418,11 @@
     }
 
     function saveCloudUrl() {
-      const val = document.getElementById('cloudUrlInput').value.trim();
-      state.cloudUrl = val;
+      state.cloudUrl = document.getElementById('cloudUrlInput').value.trim();
       saveLocal();
       syncFromCloud();
     }
 
-    // ADMIN LOGIN
     function toggleAdminModal() {
       if (isAdmin) {
         isAdmin = false;
@@ -476,7 +489,6 @@
         id,
         tanggal: document.getElementById('nsDate').value || new Date().toISOString().slice(0, 10),
         lokasi: document.getElementById('nsLoc').value,
-        fee: Number(document.getElementById('nsFee').value) || 35000,
         records: {},
         expenses: []
       };
@@ -490,9 +502,12 @@
     function setAttendance(memberId, status) {
       if (!isAdmin) return;
       const s = getActiveSession();
-      if (!s.records[memberId]) s.records[memberId] = { status: 'Tidak Hadir', paid: false };
+      if (!s.records[memberId]) s.records[memberId] = { status: 'Tidak Hadir', paid: false, freeSession: false };
       s.records[memberId].status = status;
-      if (status !== 'Hadir') s.records[memberId].paid = false;
+      if (status !== 'Hadir') {
+        s.records[memberId].paid = false;
+        s.records[memberId].freeSession = false;
+      }
       saveLocal();
       renderAbsensi();
     }
@@ -501,8 +516,19 @@
       if (!isAdmin) return;
       const s = getActiveSession();
       const rec = s.records[memberId];
-      if (!rec || rec.status !== 'Hadir') return;
+      if (!rec || rec.status !== 'Hadir' || rec.freeSession) return;
       rec.paid = !rec.paid;
+      saveLocal();
+      renderAbsensi();
+    }
+
+    function toggleFreeSession(memberId) {
+      if (!isAdmin) return;
+      const s = getActiveSession();
+      const rec = s.records[memberId];
+      if (!rec || rec.status !== 'Hadir') return;
+      rec.freeSession = !rec.freeSession;
+      if (rec.freeSession) rec.paid = false;
       saveLocal();
       renderAbsensi();
     }
@@ -518,9 +544,15 @@
 
       let hadirCount = 0, daftarCount = 0, totalMasuk = 0;
       sorted.forEach(m => {
-        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false };
-        if (rec.status === 'Hadir') { hadirCount++; daftarCount++; if (rec.paid) totalMasuk += s.fee; }
-        else if (rec.status === 'Daftar') { daftarCount++; }
+        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false, freeSession: false };
+        const fee = rec.freeSession ? 0 : getCategoryFee(m.kategori);
+        if (rec.status === 'Hadir') {
+          hadirCount++;
+          daftarCount++;
+          if (rec.paid && !rec.freeSession) totalMasuk += fee;
+        } else if (rec.status === 'Daftar') {
+          daftarCount++;
+        }
       });
       const pct = daftarCount > 0 ? Math.round((hadirCount / daftarCount) * 100) : 0;
       const totalKeluar = (s.expenses || []).reduce((acc, e) => acc + Number(e.nominal || 0), 0);
@@ -532,19 +564,23 @@
 
       const listEl = document.getElementById('absensiList');
       listEl.innerHTML = sorted.filter(m => {
-        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false };
+        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false, freeSession: false };
         if (filter !== 'all' && rec.status !== filter) return false;
         if (q && !m.nama.toLowerCase().includes(q)) return false;
         return true;
       }).map(m => {
-        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false };
+        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false, freeSession: false };
         const isHadir = rec.status === 'Hadir';
-        const btnDisabled = !isHadir || !isAdmin;
+        const baseFee = getCategoryFee(m.kategori);
+        const effFee = rec.freeSession ? 0 : baseFee;
+        const payDisabled = !isHadir || !isAdmin || rec.freeSession || baseFee === 0;
+        const freeDisabled = !isHadir || !isAdmin;
+
         return `
           <div class="p-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p class="text-sm font-bold text-slate-800">${m.nama}</p>
-              <p class="text-[11px] text-slate-500">${m.kategori} • ${m.level}</p>
+              <p class="text-[11px] text-slate-500">${m.kategori} (${formatRp(effFee)}) • ${m.level}${rec.freeSession ? ' <span class="text-sky-600 font-bold">• Free Sesi Ini</span>' : ''}</p>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               ${['Hadir','Daftar','Tidak Hadir'].map(st => `
@@ -555,18 +591,42 @@
                       : 'bg-white text-slate-600 border-slate-200'
                   } ${!isAdmin ? 'cursor-default' : 'hover:opacity-90'}">${st}</button>
               `).join('')}
-              <button ${btnDisabled ? 'disabled' : ''} onclick="togglePaid('${m.id}')"
+              <button ${freeDisabled ? 'disabled' : ''} onclick="toggleFreeSession('${m.id}')"
+                class="px-2 py-1 rounded-md text-[11px] font-bold border transition ${
+                  rec.freeSession
+                    ? 'bg-sky-600 text-white border-sky-600'
+                    : 'bg-sky-50 text-sky-700 border-sky-200'
+                } ${!isHadir ? 'opacity-40 cursor-not-allowed' : ''}">
+                Free Sesi
+              </button>
+              <button ${payDisabled ? 'disabled' : ''} onclick="togglePaid('${m.id}')"
                 class="px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
-                  rec.paid
+                  rec.paid && !rec.freeSession
                     ? 'bg-[#1b2a4a] text-white'
                     : 'bg-orange-100 text-orange-700'
-                } ${!isHadir ? 'opacity-40 cursor-not-allowed' : ''}">
-                ${rec.paid ? 'Lunas' : 'Bayar'}
+                } ${(!isHadir || rec.freeSession || baseFee === 0) ? 'opacity-40 cursor-not-allowed' : ''}">
+                ${rec.freeSession || baseFee === 0 ? 'Free' : (rec.paid ? 'Lunas' : 'Bayar')}
               </button>
             </div>
           </div>
         `;
       }).join('');
+    }
+
+    function renderCategoryDropdowns() {
+      const mKat = document.getElementById('mKategori');
+      const prevVal = mKat.value;
+      mKat.innerHTML = state.categories.map(c => `<option value="${c.nama}">${c.nama} (${formatRp(c.biaya)})</option>`).join('');
+      if (prevVal) mKat.value = prevVal;
+
+      const fKeh = document.getElementById('filterKehadiran');
+      const prevF = fKeh.value || 'non-inti';
+      fKeh.innerHTML = `
+        <option value="non-inti">Di Luar Orang Inti (Non-Inti)</option>
+        <option value="all">Semua Anggota</option>
+        ${state.categories.map(c => `<option value="${c.nama}">${c.nama}</option>`).join('')}
+      `;
+      fKeh.value = prevF;
     }
 
     function saveMember() {
@@ -610,7 +670,7 @@
         <div class="p-3 flex items-center justify-between">
           <div>
             <p class="text-sm font-bold text-slate-800">${m.nama}</p>
-            <p class="text-xs text-slate-500">${m.kategori} • ${m.level}</p>
+            <p class="text-xs text-slate-500">${m.kategori} (${formatRp(getCategoryFee(m.kategori))}) • ${m.level}</p>
           </div>
           <div class="readonly-hide gap-1">
             <button onclick="editMember('${m.id}')" class="p-1.5 text-slate-600 hover:bg-slate-100 rounded"><i data-lucide="pencil" class="w-4 h-4"></i></button>
@@ -621,7 +681,7 @@
     }
 
     function renderKehadiran() {
-      const f = document.getElementById('filterKehadiran').value;
+      const f = document.getElementById('filterKehadiran').value || 'non-inti';
       const totalSessions = state.sessions.length || 1;
       const stats = state.members.filter(m => {
         if (f === 'non-inti') return m.kategori !== 'Inti';
@@ -712,6 +772,33 @@
       `).join('') || `<tr><td colspan="4" class="px-4 py-4 text-center text-slate-400 text-xs">Belum ada pengeluaran</td></tr>`;
     }
 
+    // MASTER KATEGORI
+    function saveCategory() {
+      const id = document.getElementById('editCatId').value;
+      const nama = document.getElementById('catNama').value.trim();
+      const biaya = Number(document.getElementById('catBiaya').value) || 0;
+      if (!nama) return;
+      if (id) state.categories = state.categories.map(c => c.id === id ? { id, nama, biaya } : c);
+      else state.categories.push({ id: 'cat' + Date.now(), nama, biaya });
+      saveLocal(); resetCatForm(); renderAll();
+    }
+    function editCategory(id) {
+      const c = state.categories.find(x => x.id === id);
+      document.getElementById('editCatId').value = c.id;
+      document.getElementById('catNama').value = c.nama;
+      document.getElementById('catBiaya').value = c.biaya;
+    }
+    function deleteCategory(id) {
+      if (!confirm('Hapus kategori ini?')) return;
+      state.categories = state.categories.filter(c => c.id !== id);
+      saveLocal(); renderAll();
+    }
+    function resetCatForm() {
+      document.getElementById('editCatId').value = '';
+      document.getElementById('catNama').value = '';
+      document.getElementById('catBiaya').value = '';
+    }
+
     function saveLocation() {
       const id = document.getElementById('editLocId').value;
       const nama = document.getElementById('locNama').value.trim();
@@ -763,6 +850,15 @@
     }
 
     function renderMaster() {
+      document.getElementById('masterCatList').innerHTML = state.categories.map(c => `
+        <div class="py-2 flex items-center justify-between text-sm">
+          <div><span class="font-bold">${c.nama}</span> — <span class="text-slate-500">${formatRp(c.biaya)}</span></div>
+          <div class="readonly-hide gap-1">
+            <button onclick="editCategory('${c.id}')" class="p-1.5 hover:bg-slate-100 rounded"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+            <button onclick="deleteCategory('${c.id}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+      `).join('');
       document.getElementById('masterLocList').innerHTML = state.locations.map(l => `
         <div class="py-2 flex items-center justify-between text-sm">
           <div><span class="font-bold">${l.nama}</span> — <span class="text-slate-500">${formatRp(l.tarif)}/jam</span></div>
@@ -790,17 +886,24 @@
       const daftar = sorted.filter(m => ['Hadir','Daftar'].includes((s.records[m.id] || {}).status));
       const pct = daftar.length ? Math.round((hadir.length / daftar.length) * 100) : 0;
       const text = `*REKAP MABAR 3S*\nTanggal: ${s.tanggal}\nLokasi: ${s.lokasi}\nHadir: ${hadir.length}/${daftar.length} (${pct}%)\n\nDaftar Hadir:\n` +
-        hadir.map((m, i) => `${i + 1}. ${m.nama} (${(s.records[m.id] || {}).paid ? 'Lunas' : 'Belum'})`).join('\n');
+        hadir.map((m, i) => {
+          const rec = s.records[m.id] || {};
+          const fee = rec.freeSession ? 0 : getCategoryFee(m.kategori);
+          const status = (rec.freeSession || fee === 0) ? 'Free' : (rec.paid ? 'Lunas' : 'Belum');
+          return `${i + 1}. ${m.nama} (${status})`;
+        }).join('\n');
       navigator.clipboard.writeText(text);
       showBanner('Rekap WA berhasil disalin!');
     }
 
     function exportCSV() {
       const s = getActiveSession();
-      let csv = '\uFEFFNama,Kategori,Level,Status,Pembayaran\n';
+      let csv = '\uFEFFNama,Kategori,Level,Status,Biaya,Pembayaran\n';
       [...state.members].sort((a, b) => a.nama.localeCompare(b.nama)).forEach(m => {
-        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false };
-        csv += `"${m.nama}","${m.kategori}","${m.level}","${rec.status}","${rec.paid ? 'Lunas' : 'Belum'}"\n`;
+        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false, freeSession: false };
+        const fee = rec.freeSession ? 0 : getCategoryFee(m.kategori);
+        const statusBayar = (rec.freeSession || fee === 0) ? 'Free' : (rec.paid ? 'Lunas' : 'Belum');
+        csv += `"${m.nama}","${m.kategori}","${m.level}","${rec.status}","${fee}","${statusBayar}"\n`;
       });
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
@@ -810,6 +913,7 @@
     }
 
     function renderAll() {
+      renderCategoryDropdowns();
       renderAbsensi();
       renderAnggota();
       renderKehadiran();
