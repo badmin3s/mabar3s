@@ -349,6 +349,14 @@
       return cat ? Number(cat.biaya) || 0 : 0;
     }
 
+    function getEffectiveFee(rec, member) {
+      if (rec && rec.freeSession) return 0;
+      if (rec && rec.customFee !== undefined && rec.customFee !== null && rec.customFee !== '') {
+        return Number(rec.customFee) || 0;
+      }
+      return getCategoryFee(member.kategori);
+    }
+
     function showBanner(msg) {
       const el = document.getElementById('syncBanner');
       el.textContent = msg;
@@ -524,11 +532,32 @@
     function setAttendance(memberId, status) {
       if (!isAdmin) return;
       const s = getActiveSession();
-      if (!s.records[memberId]) s.records[memberId] = { status: 'Tidak Hadir', paid: false, freeSession: false };
+      if (!s.records[memberId]) s.records[memberId] = { status: 'Tidak Hadir', paid: false, freeSession: false, customFee: null };
       s.records[memberId].status = status;
       if (status !== 'Hadir') {
         s.records[memberId].paid = false;
         s.records[memberId].freeSession = false;
+        s.records[memberId].customFee = null;
+      }
+      saveLocal();
+      renderAbsensi();
+    }
+
+    function setCustomFee(memberId, val) {
+      if (!isAdmin) return;
+      const s = getActiveSession();
+      const rec = s.records[memberId];
+      if (!rec || rec.status !== 'Hadir') return;
+      if (val === 'free') {
+        rec.freeSession = true;
+        rec.customFee = 0;
+        rec.paid = false;
+      } else if (val === 'default') {
+        rec.freeSession = false;
+        rec.customFee = null;
+      } else {
+        rec.freeSession = false;
+        rec.customFee = Number(val) || 0;
       }
       saveLocal();
       renderAbsensi();
@@ -538,7 +567,10 @@
       if (!isAdmin) return;
       const s = getActiveSession();
       const rec = s.records[memberId];
-      if (!rec || rec.status !== 'Hadir' || rec.freeSession) return;
+      const member = state.members.find(m => m.id === memberId);
+      if (!rec || rec.status !== 'Hadir' || !member) return;
+      const effFee = getEffectiveFee(rec, member);
+      if (rec.freeSession || effFee === 0) return;
       rec.paid = !rec.paid;
       saveLocal();
       renderAbsensi();
@@ -550,7 +582,12 @@
       const rec = s.records[memberId];
       if (!rec || rec.status !== 'Hadir') return;
       rec.freeSession = !rec.freeSession;
-      if (rec.freeSession) rec.paid = false;
+      if (rec.freeSession) {
+        rec.customFee = 0;
+        rec.paid = false;
+      } else {
+        rec.customFee = null;
+      }
       saveLocal();
       renderAbsensi();
     }
@@ -567,11 +604,11 @@
       let hadirCount = 0, daftarCount = 0, totalMasuk = 0;
       sorted.forEach(m => {
         const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false, freeSession: false };
-        const fee = rec.freeSession ? 0 : getCategoryFee(m.kategori);
+        const fee = getEffectiveFee(rec, m);
         if (rec.status === 'Hadir') {
           hadirCount++;
           daftarCount++;
-          if (rec.paid && !rec.freeSession) totalMasuk += fee;
+          if (rec.paid && !rec.freeSession && fee > 0) totalMasuk += fee;
         } else if (rec.status === 'Daftar') {
           daftarCount++;
         }
@@ -591,18 +628,20 @@
         if (q && !m.nama.toLowerCase().includes(q)) return false;
         return true;
       }).map(m => {
-        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false, freeSession: false };
+        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false, freeSession: false, customFee: null };
         const isHadir = rec.status === 'Hadir';
         const baseFee = getCategoryFee(m.kategori);
-        const effFee = rec.freeSession ? 0 : baseFee;
-        const payDisabled = !isHadir || !isAdmin || rec.freeSession || baseFee === 0;
-        const freeDisabled = !isHadir || !isAdmin;
+        const effFee = getEffectiveFee(rec, m);
+        const isCustom = !rec.freeSession && rec.customFee !== undefined && rec.customFee !== null && rec.customFee !== '';
+        const selectedFeeVal = rec.freeSession ? 'free' : (isCustom ? String(rec.customFee) : 'default');
+        const payDisabled = !isHadir || !isAdmin || rec.freeSession || effFee === 0;
+        const feeDisabled = !isHadir || !isAdmin;
 
         return `
           <div class="p-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p class="text-sm font-bold text-slate-800">${m.nama}</p>
-              <p class="text-[11px] text-slate-500">${m.kategori} (${formatRp(effFee)}) • ${m.level}${rec.freeSession ? ' <span class="text-sky-600 font-bold">• Free Sesi Ini</span>' : ''}</p>
+              <p class="text-[11px] text-slate-500">${m.kategori} (${formatRp(effFee)}) • ${m.level}${rec.freeSession ? ' <span class="text-sky-600 font-bold">• Free Sesi Ini</span>' : (isCustom ? ' <span class="text-orange-600 font-bold">• Tarif Khusus</span>' : '')}</p>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               ${['Hadir','Daftar','Tidak Hadir'].map(st => `
@@ -613,21 +652,19 @@
                       : 'bg-white text-slate-600 border-slate-200'
                   } ${!isAdmin ? 'cursor-default' : 'hover:opacity-90'}">${st}</button>
               `).join('')}
-              <button ${freeDisabled ? 'disabled' : ''} onclick="toggleFreeSession('${m.id}')"
-                class="px-2 py-1 rounded-md text-[11px] font-bold border transition ${
-                  rec.freeSession
-                    ? 'bg-sky-600 text-white border-sky-600'
-                    : 'bg-sky-50 text-sky-700 border-sky-200'
-                } ${!isHadir ? 'opacity-40 cursor-not-allowed' : ''}">
-                Free Sesi
-              </button>
+              <select ${feeDisabled ? 'disabled' : ''} onchange="setCustomFee('${m.id}', this.value)"
+                class="px-2 py-1 rounded-md text-[11px] font-bold border border-slate-200 bg-slate-50 text-slate-700 ${!isHadir ? 'opacity-40 cursor-not-allowed' : ''}">
+                <option value="default" ${selectedFeeVal === 'default' ? 'selected' : ''}>Tarif Default (${baseFee / 1000}k)</option>
+                ${state.categories.filter(c => c.biaya > 0).map(c => `<option value="${c.biaya}" ${selectedFeeVal === String(c.biaya) ? 'selected' : ''}>${c.nama} (${c.biaya / 1000}k)</option>`).join('')}
+                <option value="free" ${selectedFeeVal === 'free' ? 'selected' : ''}>Free Sesi (0)</option>
+              </select>
               <button ${payDisabled ? 'disabled' : ''} onclick="togglePaid('${m.id}')"
                 class="px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
-                  rec.paid && !rec.freeSession
+                  rec.paid && !rec.freeSession && effFee > 0
                     ? 'bg-[#1b2a4a] text-white'
                     : 'bg-orange-100 text-orange-700'
-                } ${(!isHadir || rec.freeSession || baseFee === 0) ? 'opacity-40 cursor-not-allowed' : ''}">
-                ${rec.freeSession || baseFee === 0 ? 'Free' : (rec.paid ? 'Lunas' : 'Bayar')}
+                } ${(!isHadir || rec.freeSession || effFee === 0) ? 'opacity-40 cursor-not-allowed' : ''}">
+                ${rec.freeSession || effFee === 0 ? 'Free' : (rec.paid ? 'Lunas' : 'Bayar')}
               </button>
             </div>
           </div>
@@ -928,8 +965,8 @@
       const text = `*REKAP MABAR 3S*\nTanggal: ${s.tanggal}\nLokasi: ${s.lokasi}\nHadir: ${hadir.length}/${daftar.length} (${pct}%)\n\nDaftar Hadir:\n` +
         hadir.map((m, i) => {
           const rec = s.records[m.id] || {};
-          const fee = rec.freeSession ? 0 : getCategoryFee(m.kategori);
-          const status = (rec.freeSession || fee === 0) ? 'Free' : (rec.paid ? 'Lunas' : 'Belum');
+          const fee = getEffectiveFee(rec, m);
+          const status = (rec.freeSession || fee === 0) ? 'Free' : (rec.paid ? 'Lunas (' + formatRp(fee) + ')' : 'Belum');
           return `${i + 1}. ${m.nama} (${status})`;
         }).join('\n');
       navigator.clipboard.writeText(text);
@@ -941,7 +978,7 @@
       let csv = '\uFEFFNama,Kategori,Level,Status,Biaya,Pembayaran\n';
       [...state.members].sort((a, b) => a.nama.localeCompare(b.nama)).forEach(m => {
         const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false, freeSession: false };
-        const fee = rec.freeSession ? 0 : getCategoryFee(m.kategori);
+        const fee = getEffectiveFee(rec, m);
         const statusBayar = (rec.freeSession || fee === 0) ? 'Free' : (rec.paid ? 'Lunas' : 'Belum');
         csv += `"${m.nama}","${m.kategori}","${m.level}","${rec.status}","${fee}","${statusBayar}"\n`;
       });
