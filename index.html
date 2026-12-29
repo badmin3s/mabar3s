@@ -164,7 +164,7 @@
     <section id="tab-pengeluaran" class="hidden space-y-4">
       <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm readonly-block">
         <h2 class="text-sm font-bold text-[#1b2a4a] mb-3">Catat Pengeluaran Sesi</h2>
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+        <div class="grid grid-cols-1 sm:grid-cols-6 gap-2">
           <select id="expJenis" onchange="onExpJenisChange()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
             <option value="Lapangan">Biaya Lapangan</option>
             <option value="Shuttlecock">Shuttlecock</option>
@@ -172,9 +172,11 @@
           </select>
           <select id="expCockSelect" onchange="onCockSelect()" class="hidden border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
           <input type="text" id="expKet" placeholder="Keterangan" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-          <input type="number" id="expNominal" placeholder="Nominal (Rp)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-          <button onclick="addExpense()" class="bg-orange-500 hover:bg-orange-600 text-white rounded-lg px-3 py-2 text-xs font-semibold">Tambah Pengeluaran</button>
+          <input type="number" id="expQty" value="1" min="1" step="0.5" placeholder="Qty" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <input type="number" id="expNominal" placeholder="Harga Satuan (Rp)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <button onclick="addExpense()" class="bg-orange-500 hover:bg-orange-600 text-white rounded-lg px-3 py-2 text-xs font-semibold">Tambah</button>
         </div>
+        <p class="text-[11px] text-slate-500 mt-2">Isi <b>Qty</b> dengan jumlah lapangan/jam atau jumlah slop cock. Total otomatis dihitung (<b>Qty × Harga Satuan</b>).</p>
       </div>
 
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -190,7 +192,9 @@
               <tr>
                 <th class="px-4 py-2.5">Jenis</th>
                 <th class="px-4 py-2.5">Keterangan</th>
-                <th class="px-4 py-2.5 text-right">Nominal</th>
+                <th class="px-4 py-2.5 text-center">Qty</th>
+                <th class="px-4 py-2.5 text-right">Harga Satuan</th>
+                <th class="px-4 py-2.5 text-right">Total</th>
                 <th class="px-4 py-2.5 text-center readonly-hide">Aksi</th>
               </tr>
             </thead>
@@ -292,7 +296,9 @@
 
   <script>
     const DEFAULT_PIN = '3s2026';
-    const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbwgKINwjsoaIotnY1JqWyjRojk5xeL7ljXVqJIs8FU-nj8DJdoTqAqoHactm4LO3_SZ/exec';
+    const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbwgKINwjsoaIotnY1JqWyjRojk5xeL7ljXVqJIs8FU-nj8DJdoTqAqoHactm4LO3_SZ/exec
+
+';
 
     let isAdmin = false;
     let state = {
@@ -743,11 +749,21 @@
     function addExpense() {
       const s = getActiveSession();
       const ket = document.getElementById('expKet').value.trim();
-      const nom = Number(document.getElementById('expNominal').value) || 0;
-      if (!ket || nom <= 0) return;
-      s.expenses.push({ id: 'e' + Date.now(), jenis: document.getElementById('expJenis').value, ket, nominal: nom });
+      const qty = Number(document.getElementById('expQty').value) || 1;
+      const hargaSatuan = Number(document.getElementById('expNominal').value) || 0;
+      if (!ket || hargaSatuan <= 0 || qty <= 0) return;
+      const total = Math.round(qty * hargaSatuan);
+      s.expenses.push({
+        id: 'e' + Date.now(),
+        jenis: document.getElementById('expJenis').value,
+        ket,
+        qty,
+        hargaSatuan,
+        nominal: total
+      });
       saveLocal();
       document.getElementById('expKet').value = '';
+      document.getElementById('expQty').value = '1';
       document.getElementById('expNominal').value = '';
       renderAbsensi();
       renderPengeluaran();
@@ -761,16 +777,24 @@
     }
     function renderPengeluaran() {
       const s = getActiveSession();
-      document.getElementById('pengeluaranList').innerHTML = (s.expenses || []).map(e => `
+      document.getElementById('pengeluaranList').innerHTML = (s.expenses || []).map(e => {
+        const qty = Number(e.qty) || 1;
+        const satuan = Number(e.hargaSatuan) || Number(e.nominal) || 0;
+        const total = Number(e.nominal) || Math.round(qty * satuan);
+        const unitLabel = e.jenis === 'Shuttlecock' ? ' slop' : (e.jenis === 'Lapangan' ? ' lap' : '');
+        return `
         <tr>
           <td class="px-4 py-2.5 font-semibold">${e.jenis}</td>
           <td class="px-4 py-2.5">${e.ket}</td>
-          <td class="px-4 py-2.5 text-right font-bold">${formatRp(e.nominal)}</td>
+          <td class="px-4 py-2.5 text-center font-medium">${qty}${unitLabel}</td>
+          <td class="px-4 py-2.5 text-right text-slate-600">${formatRp(satuan)}</td>
+          <td class="px-4 py-2.5 text-right font-bold">${formatRp(total)}</td>
           <td class="px-4 py-2.5 text-center readonly-hide">
             <button onclick="deleteExpense('${e.id}')" class="text-rose-600 hover:bg-rose-50 p-1 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
           </td>
         </tr>
-      `).join('') || `<tr><td colspan="4" class="px-4 py-4 text-center text-slate-400 text-xs">Belum ada pengeluaran</td></tr>`;
+      `;
+      }).join('') || `<tr><td colspan="6" class="px-4 py-4 text-center text-slate-400 text-xs">Belum ada pengeluaran</td></tr>`;
     }
 
     // MASTER KATEGORI
