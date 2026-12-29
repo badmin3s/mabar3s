@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mabar 3S - Badminton Club</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: #f4f5f0; }
+    .readonly-hide { display: none !important; }
+    body.is-admin .readonly-hide { display: inline-flex !important; }
+    body.is-admin .readonly-block { display: block !important; }
+    .readonly-block { display: none !important; }
+  </style>
+</head>
+<body class="text-slate-800 pb-20">
+  <!-- HEADER -->
+  <header class="bg-[#1b2a4a] text-white sticky top-0 z-40 shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div>
+        <h1 class="text-lg font-extrabold tracking-tight leading-tight">Mabar 3S</h1>
+        <p class="text-[11px] font-semibold text-orange-400 tracking-wider uppercase">SALAM SEHAT SELALU</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="roleBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-700 text-slate-200">
+          Lihat Saja
+        </span>
+        <button onclick="syncFromCloud()" title="Muat Ulang Data Terbaru" class="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+        <button onclick="saveToCloud()" title="Simpan ke Cloud" class="readonly-hide p-2 rounded-lg bg-orange-500 hover:bg-orange-600 transition items-center justify-center">
+          <i data-lucide="save" class="w-4 h-4"></i>
+        </button>
+        <button onclick="exportCSV()" title="Export CSV (Google Sheets)" class="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 transition">
+          <i data-lucide="download" class="w-4 h-4"></i>
+        </button>
+        <button onclick="toggleAdminModal()" id="lockBtn" title="Login Admin" class="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition">
+          <i data-lucide="lock" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+    <!-- TABS -->
+    <nav class="bg-[#142038] border-t border-white/10 overflow-x-auto">
+      <div class="max-w-5xl mx-auto px-2 flex gap-1 text-xs font-semibold whitespace-nowrap">
+        <button onclick="switchTab('absensi')" data-tab="absensi" class="tab-btn px-3 py-2.5 border-b-2 border-orange-500 text-orange-400">Absensi &amp; Bayar</button>
+        <button onclick="switchTab('anggota')" data-tab="anggota" class="tab-btn px-3 py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white">Anggota</button>
+        <button onclick="switchTab('kehadiran')" data-tab="kehadiran" class="tab-btn px-3 py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white">Kehadiran</button>
+        <button onclick="switchTab('pengeluaran')" data-tab="pengeluaran" class="tab-btn px-3 py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white">Pengeluaran</button>
+        <button onclick="switchTab('master')" data-tab="master" class="tab-btn px-3 py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white">Master Data</button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-4 space-y-4">
+    <!-- STATUS BANNER -->
+    <div id="syncBanner" class="hidden text-xs font-medium px-3 py-2 rounded-lg bg-amber-100 text-amber-800 border border-amber-200"></div>
+
+    <!-- TAB 1: ABSENSI & BAYAR -->
+    <section id="tab-absensi" class="space-y-4">
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex flex-wrap gap-3 items-end justify-between">
+        <div class="flex flex-wrap gap-3 items-end">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Pilih Sesi</label>
+            <select id="sessionSelect" onchange="changeSession(this.value)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white min-w-[220px]"></select>
+          </div>
+          <div class="readonly-hide gap-2">
+            <button onclick="openNewSessionModal()" class="px-3 py-2 bg-[#1b2a4a] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 flex items-center gap-1">
+              <i data-lucide="plus" class="w-4 h-4"></i> Sesi Baru
+            </button>
+          </div>
+        </div>
+        <button onclick="copyRekapWA()" class="px-3 py-2 bg-green-600 text-white rounded-lg text-xs font-semibold hover:bg-green-700 flex items-center gap-1.5">
+          <i data-lucide="message-circle" class="w-4 h-4"></i> Salin Rekap WA
+        </button>
+      </div>
+
+      <!-- SUMMARY CARDS -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+          <p class="text-[11px] text-slate-500 font-semibold">Kehadiran (dr yg Daftar)</p>
+          <p id="statKehadiran" class="text-lg font-extrabold text-[#1b2a4a] mt-0.5">0/0 (0%)</p>
+        </div>
+        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+          <p class="text-[11px] text-slate-500 font-semibold">Total Pemasukan</p>
+          <p id="statMasuk" class="text-lg font-extrabold text-emerald-600 mt-0.5">Rp 0</p>
+        </div>
+        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+          <p class="text-[11px] text-slate-500 font-semibold">Total Pengeluaran</p>
+          <p id="statKeluar" class="text-lg font-extrabold text-rose-600 mt-0.5">Rp 0</p>
+        </div>
+        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+          <p class="text-[11px] text-slate-500 font-semibold">Saldo Sesi</p>
+          <p id="statSaldo" class="text-lg font-extrabold text-orange-500 mt-0.5">Rp 0</p>
+        </div>
+      </div>
+
+      <!-- LIST ABSENSI -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-3 border-b border-slate-100 flex flex-wrap gap-2 items-center justify-between">
+          <h2 class="text-sm font-bold text-[#1b2a4a]">Daftar Anggota (A-Z)</h2>
+          <div class="flex gap-2">
+            <select id="filterAbsen" onchange="renderAbsensi()" class="border border-slate-300 rounded-lg px-2 py-1 text-xs">
+              <option value="all">Semua Status</option>
+              <option value="Hadir">Hadir</option>
+              <option value="Daftar">Daftar</option>
+              <option value="Tidak Hadir">Tidak Hadir</option>
+            </select>
+            <input type="text" id="searchAbsen" oninput="renderAbsensi()" placeholder="Cari nama..." class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs w-32 sm:w-44" />
+          </div>
+        </div>
+        <div id="absensiList" class="divide-y divide-slate-100"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ANGGOTA -->
+    <section id="tab-anggota" class="hidden space-y-4">
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm readonly-block">
+        <h2 class="text-sm font-bold text-[#1b2a4a] mb-3">Tambah / Edit Anggota</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <input type="hidden" id="editMemberId" />
+          <input type="text" id="mNama" placeholder="Nama Anggota" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <select id="mKategori" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <option value="Inti">Inti</option>
+            <option value="Reguler">Reguler</option>
+            <option value="Member">Member</option>
+            <option value="Tamu">Tamu</option>
+          </select>
+          <select id="mLevel" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <option value="Beginner">Beginner</option>
+            <option value="Beginner+">Beginner+</option>
+            <option value="Intermediate">Intermediate</option>
+            <option value="Intermediate+">Intermediate+</option>
+            <option value="Advance">Advance</option>
+            <option value="Pro">Pro</option>
+          </select>
+          <div class="flex gap-2">
+            <button onclick="saveMember()" class="flex-1 bg-[#1b2a4a] text-white rounded-lg px-3 py-2 text-xs font-semibold hover:bg-slate-800">Simpan</button>
+            <button onclick="resetMemberForm()" class="bg-slate-200 text-slate-700 rounded-lg px-3 py-2 text-xs font-semibold">Batal</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-3 border-b border-slate-100 flex justify-between items-center">
+          <h2 class="text-sm font-bold text-[#1b2a4a]">Daftar Anggota (<span id="totalAnggota">0</span>)</h2>
+        </div>
+        <div id="anggotaList" class="divide-y divide-slate-100"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: KEHADIRAN -->
+    <section id="tab-kehadiran" class="hidden space-y-4">
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex flex-wrap gap-3 items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-[#1b2a4a]">Peringkat Kehadiran Anggota</h2>
+          <p class="text-xs text-slate-500">Default menampilkan anggota di luar kategori Inti</p>
+        </div>
+        <select id="filterKehadiran" onchange="renderKehadiran()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold">
+          <option value="non-inti">Di Luar Orang Inti (Non-Inti)</option>
+          <option value="all">Semua Anggota</option>
+          <option value="Inti">Hanya Inti</option>
+          <option value="Reguler">Reguler</option>
+          <option value="Member">Member</option>
+          <option value="Tamu">Tamu</option>
+        </select>
+      </div>
+      <div id="topMemberCard" class="bg-gradient-to-r from-[#1b2a4a] to-[#2c4270] text-white rounded-xl p-4 shadow-sm"></div>
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div id="kehadiranList" class="divide-y divide-slate-100"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PENGELUARAN -->
+    <section id="tab-pengeluaran" class="hidden space-y-4">
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm readonly-block">
+        <h2 class="text-sm font-bold text-[#1b2a4a] mb-3">Catat Pengeluaran Sesi</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <select id="expJenis" onchange="onExpJenisChange()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <option value="Lapangan">Biaya Lapangan</option>
+            <option value="Shuttlecock">Shuttlecock</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+          <select id="expCockSelect" onchange="onCockSelect()" class="hidden border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+          <input type="text" id="expKet" placeholder="Keterangan" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <input type="number" id="expNominal" placeholder="Nominal (Rp)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <button onclick="addExpense()" class="bg-orange-500 hover:bg-orange-600 text-white rounded-lg px-3 py-2 text-xs font-semibold">Tambah Pengeluaran</button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-3 border-b border-slate-100 flex justify-between items-center">
+          <h2 class="text-sm font-bold text-[#1b2a4a]">Daftar Pengeluaran Sesi</h2>
+          <button onclick="exportCSV()" class="text-xs font-semibold text-emerald-700 hover:underline flex items-center gap-1">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm min-w-[520px]">
+            <thead class="bg-slate-50 text-left text-xs text-slate-500 uppercase">
+              <tr>
+                <th class="px-4 py-2.5">Jenis</th>
+                <th class="px-4 py-2.5">Keterangan</th>
+                <th class="px-4 py-2.5 text-right">Nominal</th>
+                <th class="px-4 py-2.5 text-center readonly-hide">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="pengeluaranList" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: MASTER DATA -->
+    <section id="tab-master" class="hidden space-y-4">
+      <!-- KONFIGURASI GOOGLE SHEETS & ADMIN -->
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm readonly-block space-y-3">
+        <h2 class="text-sm font-bold text-[#1b2a4a]">Sinkronisasi Google Sheets (Cloud)</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input type="url" id="cloudUrlInput" placeholder="Tempel URL Web App Apps Script (.../exec)" class="sm:col-span-2 border border-slate-300 rounded-lg px-3 py-2 text-xs" />
+          <button onclick="saveCloudUrl()" class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-3 py-2 text-xs font-semibold">Simpan URL &amp; Sync</button>
+        </div>
+        <p class="text-[11px] text-slate-500">Setelah URL disimpan, setiap kali Admin klik ikon Simpan (disket) di header, semua orang inti otomatis melihat data terbaru.</p>
+      </div>
+
+      <!-- MASTER LOKASI -->
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h2 class="text-sm font-bold text-[#1b2a4a]">Master Lokasi &amp; Tarif Lapangan / Jam</h2>
+        <div class="readonly-block grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input type="hidden" id="editLocId" />
+          <input type="text" id="locNama" placeholder="Nama GOR & Hari" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <input type="number" id="locTarif" placeholder="Tarif / Jam (Rp)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <div class="flex gap-2">
+            <button onclick="saveLocation()" title="Simpan" class="p-2 bg-[#1b2a4a] text-white rounded-lg"><i data-lucide="save" class="w-4 h-4"></i></button>
+            <button onclick="resetLocForm()" title="Batal" class="p-2 bg-slate-200 text-slate-700 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+        <div id="masterLocList" class="divide-y divide-slate-100"></div>
+      </div>
+
+      <!-- MASTER SHUTTLECOCK -->
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h2 class="text-sm font-bold text-[#1b2a4a]">Master Merk &amp; Harga Shuttlecock / Slop</h2>
+        <div class="readonly-block grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input type="hidden" id="editCockId" />
+          <input type="text" id="cockMerk" placeholder="Merk Shuttlecock" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <input type="number" id="cockHarga" placeholder="Harga / Slop (Rp)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <div class="flex gap-2">
+            <button onclick="saveCock()" title="Simpan" class="p-2 bg-[#1b2a4a] text-white rounded-lg"><i data-lucide="save" class="w-4 h-4"></i></button>
+            <button onclick="resetCockForm()" title="Batal" class="p-2 bg-slate-200 text-slate-700 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+        <div id="masterCockList" class="divide-y divide-slate-100"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL LOGIN ADMIN -->
+  <div id="adminModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl space-y-3">
+      <h3 class="text-base font-bold text-[#1b2a4a]">Akses Admin</h3>
+      <p class="text-xs text-slate-500">Masukkan PIN Admin untuk membuka fitur edit &amp; simpan.</p>
+      <input type="password" id="adminPinInput" placeholder="PIN Admin (default: 3s2026)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+      <div class="flex gap-2">
+        <button onclick="submitAdminPin()" class="flex-1 bg-[#1b2a4a] text-white rounded-lg py-2 text-xs font-semibold">Masuk</button>
+        <button onclick="closeAdminModal()" class="flex-1 bg-slate-200 text-slate-700 rounded-lg py-2 text-xs font-semibold">Batal</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SESI BARU -->
+  <div id="newSessionModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-3">
+      <h3 class="text-base font-bold text-[#1b2a4a]">Buat Sesi Baru</h3>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Tanggal</label>
+        <input type="date" id="nsDate" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Lokasi</label>
+        <select id="nsLoc" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Iuran per Orang (Rp)</label>
+        <input type="number" id="nsFee" value="35000" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button onclick="createSession()" class="flex-1 bg-orange-500 text-white rounded-lg py-2 text-xs font-semibold">Buat</button>
+        <button onclick="document.getElementById('newSessionModal').classList.add('hidden')" class="flex-1 bg-slate-200 text-slate-700 rounded-lg py-2 text-xs font-semibold">Batal</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_PIN = '3s2026';
+    // TEMPEL URL GOOGLE APPS SCRIPT DI SINI JIKA INGIN HARDCODE UNTUK SEMUA PENGUNJUNG:
+    const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbwgKINwjsoaIotnY1JqWyjRojk5xeL7ljXVqJIs8FU-nj8DJdoTqAqoHactm4LO3_SZ/exec';
+
+    let isAdmin = false;
+    let state = {
+      cloudUrl: DEFAULT_CLOUD_URL,
+      locations: [
+        { id: 'loc1', nama: 'GOR Smash Cikunir (Jumat)', tarif: 120000 },
+        { id: 'loc2', nama: 'GOR J&S Kotwis (Minggu)', tarif: 100000 }
+      ],
+      cocks: [
+        { id: 'ck1', merk: 'JP Gold', harga: 135000 },
+        { id: 'ck2', merk: 'Dakota', harga: 120000 }
+      ],
+      members: [
+        'Agus','Andi','Arif','Budi','Chris','Danang','Dedi','Doni','Eko','Evan',
+        'Fajar','Galih','Hadi','Hendra','Irfan','Joko','Kurniawan','Lukman','Made','Nando',
+        'Oki','Putra','Rama','Rizky','Sandi','Taufik','Wahyu','Yusuf'
+      ].map((nama, i) => ({
+        id: 'm' + (i + 1),
+        nama,
+        kategori: i < 5 ? 'Inti' : 'Reguler',
+        level: 'Intermediate'
+      })),
+      sessions: [
+        {
+          id: 's1',
+          tanggal: '2026-12-25',
+          lokasi: 'GOR Smash Cikunir (Jumat)',
+          fee: 35000,
+          records: {},
+          expenses: []
+        }
+      ],
+      activeSessionId: 's1'
+    };
+
+    function formatRp(n) {
+      return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
+    }
+
+    function showBanner(msg) {
+      const el = document.getElementById('syncBanner');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    function saveLocal() {
+      localStorage.setItem('mabar3s_db_v2', JSON.stringify(state));
+    }
+
+    function loadLocal() {
+      const raw = localStorage.getItem('mabar3s_db_v2');
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          state = { ...state, ...parsed };
+        } catch (e) {}
+      }
+      if (!state.cloudUrl && DEFAULT_CLOUD_URL) state.cloudUrl = DEFAULT_CLOUD_URL;
+      const urlInput = document.getElementById('cloudUrlInput');
+      if (urlInput) urlInput.value = state.cloudUrl || '';
+    }
+
+    async function syncFromCloud() {
+      const url = state.cloudUrl || DEFAULT_CLOUD_URL;
+      if (!url) {
+        showBanner('Belum ada URL Google Sheets. Menampilkan data lokal.');
+        renderAll();
+        return;
+      }
+      showBanner('Mengambil data terbaru dari Google Sheets...');
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data && data.members && data.sessions) {
+          state = { ...state, ...data, cloudUrl: url };
+          saveLocal();
+          showBanner('Data berhasil disinkronkan.');
+        }
+      } catch (e) {
+        showBanner('Gagal memuat dari cloud. Menampilkan data lokal.');
+      }
+      renderAll();
+    }
+
+    async function saveToCloud() {
+      if (!isAdmin) return alert('Hanya Admin yang dapat menyimpan.');
+      saveLocal();
+      const url = state.cloudUrl || DEFAULT_CLOUD_URL;
+      if (!url) {
+        showBanner('Tersimpan lokal. Isi URL Google Sheets di Master Data untuk sinkron ke orang inti.');
+        return;
+      }
+      showBanner('Menyimpan ke Google Sheets...');
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(state)
+        });
+        showBanner('Perubahan berhasil disimpan ke Google Sheets.');
+      } catch (e) {
+        showBanner('Gagal kirim ke cloud, tetapi tersimpan lokal.');
+      }
+    }
+
+    function saveCloudUrl() {
+      const val = document.getElementById('cloudUrlInput').value.trim();
+      state.cloudUrl = val;
+      saveLocal();
+      syncFromCloud();
+    }
+
+    // ADMIN LOGIN
+    function toggleAdminModal() {
+      if (isAdmin) {
+        isAdmin = false;
+        document.body.classList.remove('is-admin');
+        document.getElementById('roleBadge').textContent = 'Lihat Saja';
+        document.getElementById('roleBadge').className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-700 text-slate-200';
+        renderAll();
+        return;
+      }
+      document.getElementById('adminPinInput').value = '';
+      document.getElementById('adminModal').classList.remove('hidden');
+    }
+    function closeAdminModal() {
+      document.getElementById('adminModal').classList.add('hidden');
+    }
+    function submitAdminPin() {
+      if (document.getElementById('adminPinInput').value === DEFAULT_PIN) {
+        isAdmin = true;
+        document.body.classList.add('is-admin');
+        document.getElementById('roleBadge').textContent = 'Mode Admin';
+        document.getElementById('roleBadge').className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-orange-500 text-white';
+        closeAdminModal();
+        renderAll();
+      } else {
+        alert('PIN salah!');
+      }
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+      document.getElementById('tab-' + tab).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.className = 'tab-btn px-3 py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white';
+      });
+      const active = document.querySelector(`.tab-btn[data-tab="${tab}"]`);
+      if (active) active.className = 'tab-btn px-3 py-2.5 border-b-2 border-orange-500 text-orange-400';
+      if (tab === 'kehadiran') renderKehadiran();
+      if (tab === 'pengeluaran') renderPengeluaran();
+      if (tab === 'master') renderMaster();
+      lucide.createIcons();
+    }
+
+    function getActiveSession() {
+      return state.sessions.find(s => s.id === state.activeSessionId) || state.sessions[0];
+    }
+
+    function changeSession(id) {
+      state.activeSessionId = id;
+      saveLocal();
+      renderAbsensi();
+      renderPengeluaran();
+    }
+
+    function openNewSessionModal() {
+      document.getElementById('nsDate').value = new Date().toISOString().slice(0, 10);
+      const sel = document.getElementById('nsLoc');
+      sel.innerHTML = state.locations.map(l => `<option value="${l.nama}">${l.nama}</option>`).join('');
+      document.getElementById('newSessionModal').classList.remove('hidden');
+    }
+
+    function createSession() {
+      const id = 's' + Date.now();
+      const s = {
+        id,
+        tanggal: document.getElementById('nsDate').value || new Date().toISOString().slice(0, 10),
+        lokasi: document.getElementById('nsLoc').value,
+        fee: Number(document.getElementById('nsFee').value) || 35000,
+        records: {},
+        expenses: []
+      };
+      state.sessions.unshift(s);
+      state.activeSessionId = id;
+      saveLocal();
+      document.getElementById('newSessionModal').classList.add('hidden');
+      renderAll();
+    }
+
+    function setAttendance(memberId, status) {
+      if (!isAdmin) return;
+      const s = getActiveSession();
+      if (!s.records[memberId]) s.records[memberId] = { status: 'Tidak Hadir', paid: false };
+      s.records[memberId].status = status;
+      if (status !== 'Hadir') s.records[memberId].paid = false;
+      saveLocal();
+      renderAbsensi();
+    }
+
+    function togglePaid(memberId) {
+      if (!isAdmin) return;
+      const s = getActiveSession();
+      const rec = s.records[memberId];
+      if (!rec || rec.status !== 'Hadir') return;
+      rec.paid = !rec.paid;
+      saveLocal();
+      renderAbsensi();
+    }
+
+    function renderAbsensi() {
+      const s = getActiveSession();
+      const sel = document.getElementById('sessionSelect');
+      sel.innerHTML = state.sessions.map(x => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${x.tanggal} - ${x.lokasi}</option>`).join('');
+
+      const sorted = [...state.members].sort((a, b) => a.nama.localeCompare(b.nama));
+      const filter = document.getElementById('filterAbsen').value;
+      const q = document.getElementById('searchAbsen').value.toLowerCase();
+
+      let hadirCount = 0, daftarCount = 0, totalMasuk = 0;
+      sorted.forEach(m => {
+        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false };
+        if (rec.status === 'Hadir') { hadirCount++; daftarCount++; if (rec.paid) totalMasuk += s.fee; }
+        else if (rec.status === 'Daftar') { daftarCount++; }
+      });
+      const pct = daftarCount > 0 ? Math.round((hadirCount / daftarCount) * 100) : 0;
+      const totalKeluar = (s.expenses || []).reduce((acc, e) => acc + Number(e.nominal || 0), 0);
+
+      document.getElementById('statKehadiran').textContent = `${hadirCount}/${daftarCount} (${pct}%)`;
+      document.getElementById('statMasuk').textContent = formatRp(totalMasuk);
+      document.getElementById('statKeluar').textContent = formatRp(totalKeluar);
+      document.getElementById('statSaldo').textContent = formatRp(totalMasuk - totalKeluar);
+
+      const listEl = document.getElementById('absensiList');
+      listEl.innerHTML = sorted.filter(m => {
+        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false };
+        if (filter !== 'all' && rec.status !== filter) return false;
+        if (q && !m.nama.toLowerCase().includes(q)) return false;
+        return true;
+      }).map(m => {
+        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false };
+        const isHadir = rec.status === 'Hadir';
+        const btnDisabled = !isHadir || !isAdmin;
+        return `
+          <div class="p-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-sm font-bold text-slate-800">${m.nama}</p>
+              <p class="text-[11px] text-slate-500">${m.kategori} • ${m.level}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${['Hadir','Daftar','Tidak Hadir'].map(st => `
+                <button ${!isAdmin ? 'disabled' : ''} onclick="setAttendance('${m.id}','${st}')"
+                  class="px-2.5 py-1 rounded-md text-[11px] font-semibold border transition ${
+                    rec.status === st
+                      ? (st === 'Hadir' ? 'bg-emerald-600 text-white border-emerald-600' : st === 'Daftar' ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-600 text-white border-slate-600')
+                      : 'bg-white text-slate-600 border-slate-200'
+                  } ${!isAdmin ? 'cursor-default' : 'hover:opacity-90'}">${st}</button>
+              `).join('')}
+              <button ${btnDisabled ? 'disabled' : ''} onclick="togglePaid('${m.id}')"
+                class="px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
+                  rec.paid
+                    ? 'bg-[#1b2a4a] text-white'
+                    : 'bg-orange-100 text-orange-700'
+                } ${!isHadir ? 'opacity-40 cursor-not-allowed' : ''}">
+                ${rec.paid ? 'Lunas' : 'Bayar'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function saveMember() {
+      const id = document.getElementById('editMemberId').value;
+      const nama = document.getElementById('mNama').value.trim();
+      if (!nama) return;
+      const data = {
+        id: id || 'm' + Date.now(),
+        nama,
+        kategori: document.getElementById('mKategori').value,
+        level: document.getElementById('mLevel').value
+      };
+      if (id) state.members = state.members.map(m => m.id === id ? data : m);
+      else state.members.push(data);
+      saveLocal();
+      resetMemberForm();
+      renderAll();
+    }
+    function editMember(id) {
+      const m = state.members.find(x => x.id === id);
+      if (!m) return;
+      document.getElementById('editMemberId').value = m.id;
+      document.getElementById('mNama').value = m.nama;
+      document.getElementById('mKategori').value = m.kategori;
+      document.getElementById('mLevel').value = m.level;
+    }
+    function deleteMember(id) {
+      if (!confirm('Hapus anggota ini?')) return;
+      state.members = state.members.filter(m => m.id !== id);
+      saveLocal();
+      renderAll();
+    }
+    function resetMemberForm() {
+      document.getElementById('editMemberId').value = '';
+      document.getElementById('mNama').value = '';
+    }
+    function renderAnggota() {
+      const sorted = [...state.members].sort((a, b) => a.nama.localeCompare(b.nama));
+      document.getElementById('totalAnggota').textContent = sorted.length;
+      document.getElementById('anggotaList').innerHTML = sorted.map(m => `
+        <div class="p-3 flex items-center justify-between">
+          <div>
+            <p class="text-sm font-bold text-slate-800">${m.nama}</p>
+            <p class="text-xs text-slate-500">${m.kategori} • ${m.level}</p>
+          </div>
+          <div class="readonly-hide gap-1">
+            <button onclick="editMember('${m.id}')" class="p-1.5 text-slate-600 hover:bg-slate-100 rounded"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+            <button onclick="deleteMember('${m.id}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderKehadiran() {
+      const f = document.getElementById('filterKehadiran').value;
+      const totalSessions = state.sessions.length || 1;
+      const stats = state.members.filter(m => {
+        if (f === 'non-inti') return m.kategori !== 'Inti';
+        if (f === 'all') return true;
+        return m.kategori === f;
+      }).map(m => {
+        const hadir = state.sessions.filter(s => (s.records[m.id] || {}).status === 'Hadir').length;
+        return { ...m, hadir, pct: Math.round((hadir / totalSessions) * 100) };
+      }).sort((a, b) => b.hadir - a.hadir || a.nama.localeCompare(b.nama));
+
+      const top = stats[0];
+      document.getElementById('topMemberCard').innerHTML = top
+        ? `<p class="text-[11px] uppercase tracking-wider text-orange-300 font-semibold">Paling Rajin Hadir</p>
+           <p class="text-xl font-extrabold mt-0.5">${top.nama} (${top.hadir}/${state.sessions.length} sesi • ${top.pct}%)</p>`
+        : `<p class="text-sm">Belum ada data kehadiran.</p>`;
+
+      document.getElementById('kehadiranList').innerHTML = stats.map((m, i) => `
+        <div class="p-3 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <span class="w-6 h-6 rounded-full bg-slate-100 text-xs font-bold flex items-center justify-center text-[#1b2a4a]">${i + 1}</span>
+            <div>
+              <p class="text-sm font-bold text-slate-800">${m.nama}</p>
+              <p class="text-xs text-slate-500">${m.kategori}</p>
+            </div>
+          </div>
+          <p class="text-sm font-bold text-[#1b2a4a]">${m.hadir}/${state.sessions.length} <span class="text-xs text-orange-600">(${m.pct}%)</span></p>
+        </div>
+      `).join('');
+    }
+
+    function onExpJenisChange() {
+      const jenis = document.getElementById('expJenis').value;
+      const sel = document.getElementById('expCockSelect');
+      if (jenis === 'Shuttlecock') {
+        sel.classList.remove('hidden');
+        sel.innerHTML = state.cocks.map(c => `<option value="${c.id}">${c.merk} (${formatRp(c.harga)})</option>`).join('') + '<option value="manual">Manual (Lainnya)</option>';
+        onCockSelect();
+      } else {
+        sel.classList.add('hidden');
+        if (jenis === 'Lapangan') {
+          const s = getActiveSession();
+          const loc = state.locations.find(l => l.nama === s.lokasi);
+          if (loc) {
+            document.getElementById('expKet').value = loc.nama;
+            document.getElementById('expNominal').value = loc.tarif;
+          }
+        }
+      }
+    }
+    function onCockSelect() {
+      const val = document.getElementById('expCockSelect').value;
+      const c = state.cocks.find(x => x.id === val);
+      if (c) {
+        document.getElementById('expKet').value = c.merk;
+        document.getElementById('expNominal').value = c.harga;
+      }
+    }
+    function addExpense() {
+      const s = getActiveSession();
+      const ket = document.getElementById('expKet').value.trim();
+      const nom = Number(document.getElementById('expNominal').value) || 0;
+      if (!ket || nom <= 0) return;
+      s.expenses.push({ id: 'e' + Date.now(), jenis: document.getElementById('expJenis').value, ket, nominal: nom });
+      saveLocal();
+      document.getElementById('expKet').value = '';
+      document.getElementById('expNominal').value = '';
+      renderAbsensi();
+      renderPengeluaran();
+    }
+    function deleteExpense(id) {
+      const s = getActiveSession();
+      s.expenses = s.expenses.filter(e => e.id !== id);
+      saveLocal();
+      renderAbsensi();
+      renderPengeluaran();
+    }
+    function renderPengeluaran() {
+      const s = getActiveSession();
+      document.getElementById('pengeluaranList').innerHTML = (s.expenses || []).map(e => `
+        <tr>
+          <td class="px-4 py-2.5 font-semibold">${e.jenis}</td>
+          <td class="px-4 py-2.5">${e.ket}</td>
+          <td class="px-4 py-2.5 text-right font-bold">${formatRp(e.nominal)}</td>
+          <td class="px-4 py-2.5 text-center readonly-hide">
+            <button onclick="deleteExpense('${e.id}')" class="text-rose-600 hover:bg-rose-50 p-1 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </td>
+        </tr>
+      `).join('') || `<tr><td colspan="4" class="px-4 py-4 text-center text-slate-400 text-xs">Belum ada pengeluaran</td></tr>`;
+    }
+
+    function saveLocation() {
+      const id = document.getElementById('editLocId').value;
+      const nama = document.getElementById('locNama').value.trim();
+      const tarif = Number(document.getElementById('locTarif').value) || 0;
+      if (!nama) return;
+      if (id) state.locations = state.locations.map(l => l.id === id ? { id, nama, tarif } : l);
+      else state.locations.push({ id: 'loc' + Date.now(), nama, tarif });
+      saveLocal(); resetLocForm(); renderMaster();
+    }
+    function editLocation(id) {
+      const l = state.locations.find(x => x.id === id);
+      document.getElementById('editLocId').value = l.id;
+      document.getElementById('locNama').value = l.nama;
+      document.getElementById('locTarif').value = l.tarif;
+    }
+    function deleteLocation(id) {
+      state.locations = state.locations.filter(x => x.id !== id);
+      saveLocal(); renderMaster();
+    }
+    function resetLocForm() {
+      document.getElementById('editLocId').value = '';
+      document.getElementById('locNama').value = '';
+      document.getElementById('locTarif').value = '';
+    }
+
+    function saveCock() {
+      const id = document.getElementById('editCockId').value;
+      const merk = document.getElementById('cockMerk').value.trim();
+      const harga = Number(document.getElementById('cockHarga').value) || 0;
+      if (!merk) return;
+      if (id) state.cocks = state.cocks.map(c => c.id === id ? { id, merk, harga } : c);
+      else state.cocks.push({ id: 'ck' + Date.now(), merk, harga });
+      saveLocal(); resetCockForm(); renderMaster();
+    }
+    function editCock(id) {
+      const c = state.cocks.find(x => x.id === id);
+      document.getElementById('editCockId').value = c.id;
+      document.getElementById('cockMerk').value = c.merk;
+      document.getElementById('cockHarga').value = c.harga;
+    }
+    function deleteCock(id) {
+      state.cocks = state.cocks.filter(x => x.id !== id);
+      saveLocal(); renderMaster();
+    }
+    function resetCockForm() {
+      document.getElementById('editCockId').value = '';
+      document.getElementById('cockMerk').value = '';
+      document.getElementById('cockHarga').value = '';
+    }
+
+    function renderMaster() {
+      document.getElementById('masterLocList').innerHTML = state.locations.map(l => `
+        <div class="py-2 flex items-center justify-between text-sm">
+          <div><span class="font-bold">${l.nama}</span> — <span class="text-slate-500">${formatRp(l.tarif)}/jam</span></div>
+          <div class="readonly-hide gap-1">
+            <button onclick="editLocation('${l.id}')" class="p-1.5 hover:bg-slate-100 rounded"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+            <button onclick="deleteLocation('${l.id}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+      `).join('');
+      document.getElementById('masterCockList').innerHTML = state.cocks.map(c => `
+        <div class="py-2 flex items-center justify-between text-sm">
+          <div><span class="font-bold">${c.merk}</span> — <span class="text-slate-500">${formatRp(c.harga)}/slop</span></div>
+          <div class="readonly-hide gap-1">
+            <button onclick="editCock('${c.id}')" class="p-1.5 hover:bg-slate-100 rounded"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+            <button onclick="deleteCock('${c.id}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function copyRekapWA() {
+      const s = getActiveSession();
+      const sorted = [...state.members].sort((a, b) => a.nama.localeCompare(b.nama));
+      const hadir = sorted.filter(m => (s.records[m.id] || {}).status === 'Hadir');
+      const daftar = sorted.filter(m => ['Hadir','Daftar'].includes((s.records[m.id] || {}).status));
+      const pct = daftar.length ? Math.round((hadir.length / daftar.length) * 100) : 0;
+      const text = `*REKAP MABAR 3S*\nTanggal: ${s.tanggal}\nLokasi: ${s.lokasi}\nHadir: ${hadir.length}/${daftar.length} (${pct}%)\n\nDaftar Hadir:\n` +
+        hadir.map((m, i) => `${i + 1}. ${m.nama} (${(s.records[m.id] || {}).paid ? 'Lunas' : 'Belum'})`).join('\n');
+      navigator.clipboard.writeText(text);
+      showBanner('Rekap WA berhasil disalin!');
+    }
+
+    function exportCSV() {
+      const s = getActiveSession();
+      let csv = '\uFEFFNama,Kategori,Level,Status,Pembayaran\n';
+      [...state.members].sort((a, b) => a.nama.localeCompare(b.nama)).forEach(m => {
+        const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false };
+        csv += `"${m.nama}","${m.kategori}","${m.level}","${rec.status}","${rec.paid ? 'Lunas' : 'Belum'}"\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Rekap_Mabar3S_${s.tanggal}.csv`;
+      a.click();
+    }
+
+    function renderAll() {
+      renderAbsensi();
+      renderAnggota();
+      renderKehadiran();
+      renderPengeluaran();
+      renderMaster();
+      lucide.createIcons();
+    }
+
+    loadLocal();
+    renderAll();
+    if (state.cloudUrl || DEFAULT_CLOUD_URL) syncFromCloud();
+  </script>
+</body>
+</html>
