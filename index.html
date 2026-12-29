@@ -68,6 +68,9 @@
             <button onclick="openNewSessionModal()" class="px-3 py-2 bg-[#1b2a4a] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 flex items-center gap-1">
               <i data-lucide="plus" class="w-4 h-4"></i> Sesi Baru
             </button>
+            <button onclick="deleteActiveSession()" title="Hapus Sesi Ini" class="px-3 py-2 bg-rose-600 text-white rounded-lg text-xs font-semibold hover:bg-rose-700 flex items-center gap-1">
+              <i data-lucide="trash-2" class="w-4 h-4"></i> Hapus Sesi
+            </button>
           </div>
         </div>
         <button onclick="copyRekapWA()" class="px-3 py-2 bg-green-600 text-white rounded-lg text-xs font-semibold hover:bg-green-700 flex items-center gap-1.5">
@@ -106,7 +109,7 @@
               <option value="Daftar">Daftar</option>
               <option value="Tidak Hadir">Tidak Hadir</option>
             </select>
-            <input type="text" id="searchAbsen" oninput="renderAbsensi()" placeholder="Cari nama..." class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs w-32 sm:w-44" />
+            <input type="text" id="searchAbsen" autocomplete="off" oninput="renderAbsensi()" placeholder="Cari nama..." class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs w-32 sm:w-44" />
           </div>
         </div>
         <div id="absensiList" class="divide-y divide-slate-100"></div>
@@ -296,7 +299,9 @@
 
   <script>
     const DEFAULT_PIN = '3s2026';
-    const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbwgKINwjsoaIotnY1JqWyjRojk5xeL7ljXVqJIs8FU-nj8DJdoTqAqoHactm4LO3_SZ/exec';
+    const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbwgKINwjsoaIotnY1JqWyjRojk5xeL7ljXVqJIs8FU-nj8DJdoTqAqoHactm4LO3_SZ/exec
+
+';
 
     let isAdmin = false;
     let state = {
@@ -502,6 +507,20 @@
       saveLocal();
       document.getElementById('newSessionModal').classList.add('hidden');
       renderAll();
+    }
+
+    function deleteActiveSession() {
+      if (!isAdmin) return alert('Hanya Admin yang dapat menghapus sesi.');
+      if (state.sessions.length <= 1) {
+        return alert('Minimal harus ada 1 sesi tersisa.');
+      }
+      const s = getActiveSession();
+      if (!confirm(`Hapus sesi "${s.tanggal} - ${s.lokasi}"? Data absensi dan pengeluaran sesi ini akan terhapus.`)) return;
+      state.sessions = state.sessions.filter(x => x.id !== s.id);
+      state.activeSessionId = state.sessions[0].id;
+      saveLocal();
+      renderAll();
+      showBanner('Sesi berhasil dihapus. Klik Simpan (disket oranye) untuk memperbarui cloud.');
     }
 
     function setAttendance(memberId, status) {
