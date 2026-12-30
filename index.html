@@ -479,7 +479,7 @@
       const active = document.querySelector(`.tab-btn[data-tab="${tab}"]`);
       if (active) active.className = 'tab-btn px-3 py-2.5 border-b-2 border-orange-500 text-orange-400';
       if (tab === 'kehadiran') renderKehadiran();
-      if (tab === 'pengeluaran') renderPengeluaran();
+      if (tab === 'pengeluaran') { renderPengeluaran(); onExpJenisChange(); }
       if (tab === 'master') renderMaster();
       lucide.createIcons();
     }
