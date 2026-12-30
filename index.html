@@ -143,8 +143,11 @@
       </div>
 
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-3 border-b border-slate-100 flex justify-between items-center">
+        <div class="p-3 border-b border-slate-100 flex flex-wrap gap-2 justify-between items-center">
           <h2 class="text-sm font-bold text-[#1b2a4a]">Daftar Anggota (<span id="totalAnggota">0</span>)</h2>
+          <select id="filterAnggotaKategori" onchange="renderAnggota()" class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-semibold">
+            <option value="all">Semua Kategori</option>
+          </select>
         </div>
         <div id="anggotaList" class="divide-y divide-slate-100"></div>
       </div>
@@ -697,7 +700,13 @@
         <option value="all">Semua Anggota</option>
         ${state.categories.map(c => `<option value="${c.nama}">${c.nama}</option>`).join('')}
       `;
-      fKeh.value = prevF;
+      fKeh.value = prevF;const fAng = document.getElementById('filterAnggotaKategori');
+      if (fAng) {
+        const prevAng = fAng.value || 'all';
+        fAng.innerHTML = `<option value="all">Semua Kategori</option>` +
+          state.categories.map(c => `<option value="${c.nama}">${c.nama}</option>`).join('');
+        fAng.value = prevAng;
+      }
     }
 
     function saveMember() {
@@ -735,7 +744,10 @@
       document.getElementById('mNama').value = '';
     }
     function renderAnggota() {
-      const sorted = [...state.members].sort((a, b) => a.nama.localeCompare(b.nama));
+      const fKat = (document.getElementById('filterAnggotaKategori') || {}).value || 'all';
+      const sorted = [...state.members]
+        .filter(m => fKat === 'all' || m.kategori === fKat)
+        .sort((a, b) => a.nama.localeCompare(b.nama));
       document.getElementById('totalAnggota').textContent = sorted.length;
       document.getElementById('anggotaList').innerHTML = sorted.map(m => `
         <div class="p-3 flex items-center justify-between">
