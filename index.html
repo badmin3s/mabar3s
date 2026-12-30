@@ -978,34 +978,25 @@
       const hadir = sorted.filter(m => (s.records[m.id] || {}).status === 'Hadir');
       const daftar = sorted.filter(m => ['Hadir','Daftar'].includes((s.records[m.id] || {}).status));
       const pct = daftar.length ? Math.round((hadir.length / daftar.length) * 100) : 0;
-      const text = `*REKAP MABAR 3S*
-Tanggal: ${s.tanggal}
-Lokasi: ${s.lokasi}
-Hadir: ${hadir.length}/${daftar.length} (${pct}%)
-
-Daftar Hadir:
-` +
+      const text = `*REKAP MABAR 3S*\nTanggal: ${s.tanggal}\nLokasi: ${s.lokasi}\nHadir: ${hadir.length}/${daftar.length} (${pct}%)\n\nDaftar Hadir:\n` +
         hadir.map((m, i) => {
           const rec = s.records[m.id] || {};
           const fee = getEffectiveFee(rec, m);
           const status = (rec.freeSession || fee === 0) ? 'Free' : (rec.paid ? 'Lunas (' + formatRp(fee) + ')' : 'Belum');
           return `${i + 1}. ${m.nama} (${status})`;
-        }).join('
-');
+        }).join('\n');
       navigator.clipboard.writeText(text);
       showBanner('Rekap WA berhasil disalin!');
     }
 
     function exportCSV() {
       const s = getActiveSession();
-      let csv = '﻿Nama,Kategori,Level,Status,Biaya,Pembayaran
-';
+      let csv = '\uFEFFNama,Kategori,Level,Status,Biaya,Pembayaran\n';
       [...state.members].sort((a, b) => a.nama.localeCompare(b.nama)).forEach(m => {
         const rec = s.records[m.id] || { status: 'Tidak Hadir', paid: false, freeSession: false };
         const fee = getEffectiveFee(rec, m);
         const statusBayar = (rec.freeSession || fee === 0) ? 'Free' : (rec.paid ? 'Lunas' : 'Belum');
-        csv += `"${m.nama}","${m.kategori}","${m.level}","${rec.status}","${fee}","${statusBayar}"
-`;
+        csv += `"${m.nama}","${m.kategori}","${m.level}","${rec.status}","${fee}","${statusBayar}"\n`;
       });
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
