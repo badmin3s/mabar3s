@@ -861,7 +861,7 @@
         const satuan = Number(e.hargaSatuan) || Number(e.nominal) || 0;
         const total = Number(e.nominal) || Math.round(qty * satuan);
         const isMasuk = e.jenis === 'Pemasukan Lain';
-        const unitLabel = e.jenis === 'Shuttlecock' ? ' slop' : (e.jenis === 'Lapangan' ? ' lap' : '');
+        const unitLabel = e.jenis === 'Shuttlecock' ? ' slop' : (e.jenis === 'Lapangan' ? ' jam' : '');
         return `
         <tr>
           <td class="px-4 py-2.5 font-semibold ${isMasuk ? 'text-emerald-700' : ''}">${e.jenis}</td>
