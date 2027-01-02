@@ -26,7 +26,7 @@
       </div>
       <div class="flex items-center gap-2">
         <span id="roleBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-700 text-slate-200">
-          Lihat Saja
+          Mode View
         </span>
         <button onclick="syncFromCloud()" title="Muat Ulang Data Terbaru" class="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition">
           <i data-lucide="refresh-cw" class="w-4 h-4"></i>
@@ -449,7 +449,7 @@
       if (isAdmin) {
         isAdmin = false;
         document.body.classList.remove('is-admin');
-        document.getElementById('roleBadge').textContent = 'Lihat Saja';
+        document.getElementById('roleBadge').textContent = 'Mode View';
         document.getElementById('roleBadge').className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-700 text-slate-200';
         renderAll();
         return;
