@@ -173,6 +173,7 @@
       <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm readonly-block">
         <h2 class="text-sm font-bold text-[#1b2a4a] mb-3">Catat Kas Lain / Pengeluaran Sesi</h2>
         <div class="grid grid-cols-1 sm:grid-cols-6 gap-2">
+	<input type="hidden" id="editExpId" />
           <select id="expJenis" onchange="onExpJenisChange()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
             <option value="Lapangan">Biaya Lapangan</option>
             <option value="Shuttlecock">Shuttlecock</option>
@@ -183,7 +184,10 @@
           <input type="text" id="expKet" placeholder="Keterangan" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
           <input type="number" id="expQty" value="1" min="1" step="0.5" placeholder="Qty" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
           <input type="number" id="expNominal" placeholder="Harga Satuan (Rp)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-          <button onclick="addExpense()" class="bg-orange-500 hover:bg-orange-600 text-white rounded-lg px-3 py-2 text-xs font-semibold">Tambah</button>
+         <div class="flex gap-1.5">
+  <button id="btnExpSave" onclick="addExpense()" class="flex-1 bg-orange-500 hover:bg-orange-600 text-white rounded-lg px-3 py-2 text-xs font-semibold">Tambah</button>
+  <button id="btnExpCancel" onclick="resetExpenseForm()" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg px-2.5 py-2 text-xs font-semibold">Batal</button>
+</div>
         </div>
         <p class="text-[11px] text-slate-500 mt-2">Pilih <b>Pemasukan Lain (+)</b> untuk mencatat iuran bulanan, donasi, atau sponsor di luar bayar mabar. Total otomatis dihitung (<b>Qty × Harga Satuan</b>).</p>
       </div>
@@ -827,26 +831,56 @@
     }
     function addExpense() {
       const s = getActiveSession();
+      const editId = document.getElementById('editExpId').value;
       const ket = document.getElementById('expKet').value.trim();
       const qty = Number(document.getElementById('expQty').value) || 1;
       const hargaSatuan = Number(document.getElementById('expNominal').value) || 0;
       if (!ket || hargaSatuan <= 0 || qty <= 0) return;
       const total = Math.round(qty * hargaSatuan);
-      s.expenses.push({
-        id: 'e' + Date.now(),
+      const data = {
+        id: editId || ('e' + Date.now()),
         jenis: document.getElementById('expJenis').value,
         ket,
         qty,
         hargaSatuan,
         nominal: total
-      });
+      };
+      if (editId) {
+        s.expenses = (s.expenses || []).map(e => e.id === editId ? data : e);
+      } else {
+        s.expenses.push(data);
+      }
       saveLocal();
-      document.getElementById('expKet').value = '';
-      document.getElementById('expQty').value = '1';
-      document.getElementById('expNominal').value = '';
+      resetExpenseForm();
       renderAbsensi();
       renderPengeluaran();
     }
+
+    function editExpense(id) {
+      if (!isAdmin) return;
+      const s = getActiveSession();
+      const e = (s.expenses || []).find(x => x.id === id);
+      if (!e) return;
+      document.getElementById('editExpId').value = e.id;
+      document.getElementById('expJenis').value = e.jenis;
+      onExpJenisChange();
+      document.getElementById('expKet').value = e.ket;
+      document.getElementById('expQty').value = e.qty || 1;
+      document.getElementById('expNominal').value = e.hargaSatuan || e.nominal || 0;
+      document.getElementById('btnExpSave').textContent = 'Update';
+      document.getElementById('btnExpCancel').classList.remove('hidden');
+      document.getElementById('expKet').focus();
+    }
+
+    function resetExpenseForm() {
+      document.getElementById('editExpId').value = '';
+      document.getElementById('expKet').value = '';
+      document.getElementById('expQty').value = '1';
+      document.getElementById('expNominal').value = '';
+      document.getElementById('btnExpSave').textContent = 'Tambah';
+      document.getElementById('btnExpCancel').classList.add('hidden');
+    }
+
     function deleteExpense(id) {
       const s = getActiveSession();
       s.expenses = s.expenses.filter(e => e.id !== id);
@@ -854,6 +888,7 @@
       renderAbsensi();
       renderPengeluaran();
     }
+
     function renderPengeluaran() {
       const s = getActiveSession();
       document.getElementById('pengeluaranList').innerHTML = (s.expenses || []).map(e => {
@@ -869,12 +904,14 @@
           <td class="px-4 py-2.5 text-center font-medium">${qty}${unitLabel}</td>
           <td class="px-4 py-2.5 text-right text-slate-600">${formatRp(satuan)}</td>
           <td class="px-4 py-2.5 text-right font-bold ${isMasuk ? 'text-emerald-600' : ''}">${isMasuk ? '+ ' : ''}${formatRp(total)}</td>
-          <td class="px-4 py-2.5 text-center readonly-hide">
-            <button onclick="deleteExpense('${e.id}')" class="text-rose-600 hover:bg-rose-50 p-1 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          <td class="px-4 py-2.5 text-center readonly-hide gap-1 justify-center">
+            <button onclick="editExpense('${e.id}')" title="Edit" class="text-slate-600 hover:bg-slate-100 p-1 rounded"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+            <button onclick="deleteExpense('${e.id}')" title="Hapus" class="text-rose-600 hover:bg-rose-50 p-1 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
           </td>
         </tr>
       `;
       }).join('') || `<tr><td colspan="6" class="px-4 py-4 text-center text-slate-400 text-xs">Belum ada catatan kas / pengeluaran</td></tr>`;
+      lucide.createIcons();
     }
 
     // MASTER KATEGORI
